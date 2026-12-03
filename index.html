@@ -990,7 +990,7 @@ async function onCall(body,okMsg){try{const j=await api(body);if(j.project)MON.p
 function fillOnline(){$('#onUrl').value=ONL.url||'';$('#onPin').value=ONL.pin||'';$('#onRep').value=ONL.rep||'';onStatus('',true)}
 $('#bOnSave').onclick=async()=>{ONL.url=$('#onUrl').value.trim();ONL.pin=$('#onPin').value.trim();ONL.rep=$('#onRep').value.trim();onSave();
   if(!online()){onStatus();showToast('Online monitor switched off — this PC only');return}
-  try{await api({action:'ping'});showToast('✔ Connected to the online store');await syncAll(true)}catch(e){onStatus(e.message,false);showModal('Could not connect',esc(e.message)+'<br><br>Check the Web app URL (it ends with <b>/exec</b>) and the PIN.')}};
+  try{await api({action:'ping'});ONL.last=nowStr();onSave();onStatus('',true);showToast('✔ Connected to the online store');await syncAll(true);onStatus('',true)}catch(e){onStatus(e.message,false);showModal('Could not connect',esc(e.message)+'<br><br>Check the Web app URL (it ends with <b>/exec</b>) and the PIN.')}};
 $('#bOnSync').onclick=()=>syncAll(false);
 $('#bOnLink').onclick=()=>{if(!online()){showModal('Set up first','Fill in the online store link and PIN, then press <b>Save &amp; test connection</b>.');return}
   const base=ONL.rep||(location.protocol==='file:'?'https://menameis-jack.github.io/marble-cutting/report.html':new URL('report.html',location.href).href),tok=btoa(unescape(encodeURIComponent(JSON.stringify({u:ONL.url,p:ONL.pin}))));
