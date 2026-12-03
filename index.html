@@ -1000,6 +1000,11 @@ function monStats(pj){let t=0,c=0;Object.values(pj.pieces).forEach(x=>{t+=x.qty;
 /* ---- online store ---- */
 const OKEY='marbleCuttingOnline_v1';let ONL={url:'',pin:'',rep:'',last:''};
 try{Object.assign(ONL,JSON.parse(localStorage.getItem(OKEY)||'{}'))}catch(e){}
+/* office set-up link: …/marble-cutting/#s=… connects this browser to the online monitor in one click */
+let ONL_FROM_LINK=false;
+try{const m=location.hash.match(/[#&]s=([^&]+)/);if(m){const t=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+  if(t&&t.u&&/^https:\/\/script\.google\.com\/macros\//.test(t.u)){ONL.url=t.u;ONL.pin=String(t.p||'');try{localStorage.setItem(OKEY,JSON.stringify(ONL))}catch(e){};ONL_FROM_LINK=true}
+  history.replaceState(null,'',location.pathname+location.search)}}catch(e){}
 const online=()=>!!(ONL.url&&ONL.pin);
 function onSave(){try{localStorage.setItem(OKEY,JSON.stringify(ONL))}catch(e){}}
 async function api(body){if(!online())throw new Error('Online monitor is not set up');
@@ -1140,6 +1145,7 @@ window.addEventListener('storage',e=>{if(e.key===MKEY){monLoad();renderBadge();i
 load();
 if(!S.pieces.length&&!S.project.name){const r=parseTxt(TEMPLATE);Object.assign(S.project,r.proj);Object.assign(S.settings,r.set);S.pieces=r.pieces}
 fillForms();renderTable();monLoad();renderBadge();syncAll(true);
+if(ONL_FROM_LINK)setTimeout(()=>showToast('✔ This PC is now connected to the online monitor'),400);
 </script>
 </body>
 </html>
