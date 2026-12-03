@@ -48,6 +48,18 @@ input:focus,textarea:focus{outline:none;border-color:var(--acc)}
 details summary{font-weight:700;cursor:pointer;color:var(--mut);font-size:14px}
 .hist div{font-size:13px;border-bottom:1px solid var(--line);padding:6px 0}
 .warnbox{background:#fff7e8;border:1px solid #f1c47a;border-radius:12px;padding:12px;font-size:14px}
+.dlsum{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 8px}
+.dlsum div{background:#f6f8fb;border-radius:10px;padding:8px 4px;text-align:center;font-size:11px;color:var(--mut);font-weight:700}
+.dlsum b{display:block;font-size:20px;color:var(--ink)}
+.dli{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.dli .nm{min-width:64px;font-weight:800}
+.dli .nm small{display:block;font-weight:600;font-size:10.5px;color:var(--mut)}
+.dli.bal .nm{color:var(--red)}
+.dli input[type=text]{font-size:14px;padding:8px;flex:1;min-width:0}
+.dli label{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--grn);white-space:nowrap}
+.dli label input{width:22px;height:22px}
+.dli .tc{font-size:12px;font-weight:700;color:var(--red);white-space:nowrap}
+#dlNote{font-size:15px}
 footer{text-align:center;font-size:11px;color:var(--mut);padding:10px 0 24px}
 </style>
 </head>
@@ -79,6 +91,18 @@ footer{text-align:center;font-size:11px;color:var(--mut);padding:10px 0 24px}
       <div class="sum" id="sum"></div>
       <button class="btn go" id="bSend" type="button">✔ Submit report</button>
       <div class="err" id="serr"></div><div class="ok" id="sok"></div>
+    </div>
+    <div class="card" id="dlCard">
+      <label class="f">📄 Delivery report (PDF)</label>
+      <div class="dlsum" id="dlSum"></div>
+      <p class="hint">Tick the pieces that are <b>ready for delivery</b> and add remarks if needed. Pieces still to cut show in red.</p>
+      <div class="row" style="margin:8px 0"><button class="btn small ghost" id="dlAll" type="button">✔ All cut pieces ready</button><button class="btn small ghost" id="dlNone" type="button">Clear ticks</button></div>
+      <div id="dlList"></div>
+      <label class="f" for="dlNote" style="margin-top:12px">Delivery remarks</label>
+      <textarea id="dlNote" rows="3" placeholder="e.g. Ready for delivery tomorrow 9 AM. A-2 edge polished again."></textarea>
+      <button class="btn pri" id="dlPdf" type="button">📄 Create PDF</button>
+      <button class="btn go" id="dlShare" type="button" style="display:none">📤 Share PDF (WhatsApp / email)</button>
+      <div class="err" id="dlErr"></div>
     </div>
   </div>
 
@@ -124,7 +148,7 @@ function render(){const S=stats(),pc=S.t?Math.round(S.c/S.t*100):0;
   $('#grid').innerHTML=Object.entries(PJ.pieces).map(([k,x])=>{const n=sel[k]||0,cut=Math.min(x.qty,x.done.length),cls=n?(st.mode==='bal'?'selbal':'seldone'):'';
     const sub=st.mode==='bal'?(n?(x.qty>1?n+' of '+x.qty+' to cut':'to cut'):'cut ✔'):(cut>=x.qty?'already cut':(n?'done now':(cut?cut+'/'+x.qty+' cut':'')));
     return`<div class="pc ${cls} ${cut>=x.qty&&st.mode==='done'?'was':''}" data-k="${esc(k)}">${esc(x.name)}${x.qty>1?`<span class="q">×${x.qty}</span>`:''}<small>${sub}</small></div>`}).join('');
-  summary()}
+  summary();renderDl()}
 function summary(){const S=stats();let msg;
   if(st.mode==='bal'){const bal=[],cutNow=[];Object.entries(PJ.pieces).forEach(([k,x])=>{const n=sel[k]||0,want=x.qty-Math.min(x.qty,n),have=Math.min(x.qty,x.done.length);if(n)bal.push(x.name+(n>1?' ×'+n:''));if(want>have)cutNow.push(x.name+(want-have>1?' ×'+(want-have):''))});
     const b=Object.values(sel).reduce((a,v)=>a+v,0);msg=`Balance after report: <b style="color:var(--red)">${b}</b> of ${S.t}<br>${bal.length?'Still to cut: <b>'+esc(bal.join(', '))+'</b>':'<b style="color:var(--grn)">Nothing left — all cut ✔</b>'}${cutNow.length?'<br>Will be marked cut now: <b style="color:var(--grn)">'+esc(cutNow.join(', '))+'</b>':''}`}
@@ -161,6 +185,106 @@ $('#bSend').onclick=send;
 function renderHist(){$('#hist').innerHTML=st.hist.map(h=>`<div><b>${esc(h.t)}</b><br>${esc(h.m)}</div>`).join('')||'<div>No reports yet.</div>'}
 function conn(){$('#notSet').style.display=st.u?'none':'';$('#st').innerHTML=st.u?(navigator.onLine?'<span style="color:var(--grn)">● online</span>':'<span style="color:var(--red)">● no internet</span>'):'<span style="color:var(--red)">● not connected</span>'}
 window.addEventListener('online',conn);window.addEventListener('offline',conn);
+/* ===== Delivery report: completed / balance / ready for delivery → PDF ===== */
+st.dl=st.dl||{};
+function dlRec(){const k=PJ.code;st.dl[k]=st.dl[k]||{ready:{},rem:{},note:''};return st.dl[k]}
+function dlRows(){const r=dlRec();return Object.entries(PJ.pieces).map(([k,x])=>{const cut=Math.min(x.qty,x.done.length),last=x.done[cut-1];
+  return{k,x,cut,bal:x.qty-cut,last,ready:!!r.ready[k]&&cut>0,rem:r.rem[k]||''}})}
+function dlStats(){const R=dlRows();let t=0,c=0,rd=0;R.forEach(o=>{t+=o.x.qty;c+=o.cut;if(o.ready)rd+=o.cut});return{t,c,b:t-c,rd,R}}
+function renderDl(){if(!PJ)return;const r=dlRec(),S=dlStats();
+  $('#dlSum').innerHTML=`<div><b>${S.t}</b>Total</div><div><b style="color:var(--grn)">${S.c}</b>Cut</div><div><b style="color:var(--red)">${S.b}</b>Balance</div><div><b style="color:var(--acc)">${S.rd}</b>Ready</div>`;
+  $('#dlList').innerHTML=S.R.map(o=>`<div class="dli ${o.cut?'':'bal'}" data-k="${esc(o.k)}"><div class="nm">${esc(o.x.name)}${o.x.qty>1?' ×'+o.x.qty:''}<small>${o.cut?(o.bal?o.cut+' cut · '+o.bal+' bal':'cut'):'to cut'}</small></div>
+    ${o.cut?`<label><input type="checkbox" class="rdy" ${o.ready?'checked':''}>Ready</label>`:'<span class="tc">Balance</span>'}
+    <input type="text" class="rem" placeholder="Remarks" value="${esc(o.rem)}"></div>`).join('');
+  $('#dlNote').value=r.note||'';
+  $('#dlShare').style.display=(navigator.canShare&&window.File)?'':'none'}
+$('#dlList').addEventListener('change',e=>{const row=e.target.closest('.dli');if(!row)return;const r=dlRec(),k=row.dataset.k;
+  if(e.target.classList.contains('rdy')){r.ready[k]=e.target.checked;save();renderDl()}});
+$('#dlList').addEventListener('input',e=>{const row=e.target.closest('.dli');if(!row||!e.target.classList.contains('rem'))return;dlRec().rem[row.dataset.k]=e.target.value;save()});
+$('#dlNote').addEventListener('input',()=>{if(!PJ)return;dlRec().note=$('#dlNote').value;save()});
+$('#dlAll').onclick=()=>{const r=dlRec();dlRows().forEach(o=>{if(o.cut)r.ready[o.k]=true});save();renderDl()};
+$('#dlNone').onclick=()=>{dlRec().ready={};save();renderDl()};
+
+/* --- tiny PDF writer (A4, Helvetica, one JPEG logo) --- */
+const HW=(()=>{const w={};' '.split('').forEach(c=>w[c]=278);'0123456789'.split('').forEach(c=>w[c]=556);
+  'il'.split('').forEach(c=>w[c]=222);'jf'.split('').forEach(c=>w[c]=250);'tI'.split('').forEach(c=>w[c]=278);'r'.split('').forEach(c=>w[c]=333);
+  'mM'.split('').forEach(c=>w[c]=833);'W'.split('').forEach(c=>w[c]=944);'w'.split('').forEach(c=>w[c]=722);
+  'ABCDEGHKNOQRSUVXY&'.split('').forEach(c=>w[c]=700);'FTZLP'.split('').forEach(c=>w[c]=611);'J'.split('').forEach(c=>w[c]=500);
+  '.,:;\'|!'.split('').forEach(c=>w[c]=278);'-()[]/'.split('').forEach(c=>w[c]=333);return w})();
+function tw(s,sz,b){let n=0;for(const c of String(s))n+=HW[c]||(c>='a'&&c<='z'?530:(c>='A'&&c<='Z'?680:584));return n*sz/1000*(b?1.06:1)}
+function pstr(s){let o='';for(const c of String(s??'')){let ch=c;if(/[‐–—]/.test(ch))ch='-';else if(/[✔✓]/.test(ch))ch='';else if(/[“”]/.test(ch))ch='"';else if(/[‘’]/.test(ch))ch="'";
+  const n=ch.charCodeAt(0);if(!ch)continue;if(n>255){o+='?';continue}if(ch==='\\'||ch==='('||ch===')')o+='\\'+ch;else if(n<32)o+=' ';else o+=ch}return o}
+function fit(s,w,sz,b){s=String(s??'');if(tw(s,sz,b)<=w)return s;while(s&&tw(s+'…',sz,b)>w)s=s.slice(0,-1);return s+'...'}
+function wrap(s,w,sz){const out=[];String(s||'').split(/\n/).forEach(par=>{let line='';par.split(/\s+/).forEach(wd=>{const t=line?line+' '+wd:wd;if(tw(t,sz)<=w)line=t;else{if(line)out.push(line);line=fit(wd,w,sz)}});out.push(line)});return out}
+function PDF(){const P=[];let c=null;const H=842,col=a=>a.map(v=>(v/255).toFixed(3)).join(' ');
+  return{pages:P,page(){c=[];P.push(c)},
+    text(x,y,s,sz=9,o={}){const b=!!o.b,t=pstr(s);let X=x;if(o.al==='r')X=x-tw(s,sz,b);else if(o.al==='c')X=x-tw(s,sz,b)/2;
+      c.push(`BT /${b?'F2':'F1'} ${sz} Tf ${col(o.c||[29,36,51])} rg ${X.toFixed(2)} ${(H-y).toFixed(2)} Td (${t}) Tj ET`)},
+    rect(x,y,w,h,o={}){if(o.f)c.push(`${col(o.f)} rg ${x} ${(H-y-h).toFixed(2)} ${w} ${h} re f`);if(o.s)c.push(`${o.lw||.6} w ${col(o.s)} RG ${x} ${(H-y-h).toFixed(2)} ${w} ${h} re S`)},
+    line(x1,y1,x2,y2,o={}){c.push(`${o.lw||.6} w ${col(o.s||[150,156,170])} RG ${x1} ${(H-y1).toFixed(2)} m ${x2} ${(H-y2).toFixed(2)} l S`)},
+    img(x,y,w,h){c.push(`q ${w} 0 0 ${h} ${x} ${(H-y-h).toFixed(2)} cm /Im1 Do Q`)},
+    build(im){const enc=new TextEncoder(),parts=[],off=[];let len=0;const add=s=>{const u=typeof s==='string'?Uint8Array.from(s,ch=>ch.charCodeAt(0)&255):s;parts.push(u);len+=u.length};
+      const objs=[];const obj=b=>{objs.push(b);return objs.length};
+      const cat=obj(null),pages=obj(null),f1=obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'),f2=obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+      let imo=0;if(im)imo=obj({img:im});
+      const kids=P.map(ops=>{const s=ops.join('\n');const co=obj({str:`<< /Length ${s.length} >>\nstream\n${s}\nendstream`});
+        return obj(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${imo?` /XObject << /Im1 ${imo} 0 R >>`:''} >> /Contents ${co} 0 R >>`)});
+      objs[cat-1]=`<< /Type /Catalog /Pages ${pages} 0 R >>`;objs[pages-1]=`<< /Type /Pages /Kids [${kids.map(k=>k+' 0 R').join(' ')}] /Count ${kids.length} >>`;
+      add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+      objs.forEach((o,i)=>{off[i]=len;add(`${i+1} 0 obj\n`);
+        if(o&&o.img){add(`<< /Type /XObject /Subtype /Image /Width ${o.img.w} /Height ${o.img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${o.img.b.length} >>\nstream\n`);add(o.img.b);add('\nendstream')}
+        else add(o&&o.str?o.str:o);add('\nendobj\n')});
+      const xr=len;add(`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objs.length+1} /Root ${cat} 0 R >>\nstartxref\n${xr}\n%%EOF`);
+      return new Blob(parts,{type:'application/pdf'})}}}
+function logoJpeg(){try{const im=document.querySelector('header img');if(!im||!im.naturalWidth)return null;const s=Math.min(1,300/im.naturalWidth),cv=document.createElement('canvas');
+  cv.width=Math.round(im.naturalWidth*s);cv.height=Math.round(im.naturalHeight*s);const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(im,0,0,cv.width,cv.height);
+  const b=atob(cv.toDataURL('image/jpeg',.92).split(',')[1]);return{w:cv.width,h:cv.height,b:Uint8Array.from(b,ch=>ch.charCodeAt(0))}}catch(e){return null}}
+
+function makeDeliveryPdf(){const r=dlRec(),S=dlStats(),doc=PDF(),L=30,R=565,W=R-L,ACC=[38,52,154],RED=[196,42,36],GRN=[31,138,76],MUT=[107,115,133];
+  const logo=logoJpeg(),by=$('#by').value.trim(),today=stamp();
+  const cols=[['No',20],['Piece',50],['View',38],['Size',64],['Material',66],['Qty',24],['Cut',24],['Bal',24],['Last cut',84],['Ready',34],['Remarks',W-428]];
+  let y=0,pg=0;
+  function head(){doc.page();pg++;y=30;
+    if(logo){const h=40,w=Math.min(110,h*logo.w/logo.h);doc.img(L,y,w,h)}
+    doc.text(R,y+14,'CUTTING COMPLETION / DELIVERY REPORT',14,{b:1,al:'r',c:ACC});
+    doc.text(R,y+30,'Report date: '+today+(by?'   ·   Cutter: '+by:''),9,{al:'r',c:MUT});
+    y+=50;doc.rect(L,y,W,3,{f:ACC});y+=10;
+    const cell=(x,w,lab,val)=>{doc.rect(x,y,w,30,{s:[200,205,215]});doc.text(x+5,y+10,lab,6.5,{b:1,c:MUT});doc.text(x+5,y+24,fit(val||'-',w-10,10,1),10,{b:1})};
+    const cw=[110,170,140,W-420];let x=L;[['PROJECT CODE',PJ.code],['PROJECT',PJ.name],['LOCATION',PJ.location],['CLIENT',PJ.client]].forEach((v,i)=>{cell(x,cw[i],v[0],v[1]);x+=cw[i]});y+=40}
+  function thead(){let x=L;doc.rect(L,y,W,16,{f:ACC});cols.forEach(([t,w])=>{doc.text(x+3,y+11,t.toUpperCase(),7,{b:1,c:[255,255,255]});x+=w});y+=16}
+  function foot(){doc.text(L,820,'Marble Cutting List · Cutting Report · Designed & Developed by Thady Juinio © 2026',7,{c:MUT})}
+  head();
+  // summary boxes
+  const bx=[['TOTAL PIECES',S.t,[29,36,51]],['CUT / COMPLETED',S.c,GRN],['BALANCE (TO CUT)',S.b,RED],['READY FOR DELIVERY',S.rd,ACC]],bw=W/4;
+  bx.forEach((b,i)=>{const x=L+i*bw;doc.rect(x+(i?3:0),y,bw-3,40,{s:[200,205,215],f:[246,248,251]});doc.text(x+bw/2,y+13,b[0],7,{b:1,al:'c',c:MUT});doc.text(x+bw/2,y+33,String(b[1]),17,{b:1,al:'c',c:b[2]})});
+  y+=48;const pc=S.t?S.c/S.t:0;doc.rect(L,y,W,6,{f:[238,241,246]});doc.rect(L,y,Math.max(0,W*pc),6,{f:GRN});doc.text(R,y+16,Math.round(pc*100)+'% cut',8,{b:1,al:'r',c:GRN});y+=24;
+  thead();
+  S.R.forEach((o,i)=>{const rl=wrap(o.rem,cols[10][1]-6,7.5),h=Math.max(16,rl.length*9+7);
+    if(y+h>790){foot();head();thead()}
+    if(!o.cut)doc.rect(L,y,W,h,{f:[253,236,236]});else if(o.bal)doc.rect(L,y,W,h,{f:[255,247,232]});
+    let x=L;const ty=y+11,cell=(s,j,o2)=>{doc.text(x+3,ty,fit(s,cols[j][1]-6,8,o2&&o2.b),8,o2||{});x+=cols[j][1]};
+    cell(String(i+1),0,{c:MUT});cell(o.x.name,1,{b:1});cell(o.x.view||'',2);cell(o.x.size||'',3);cell(o.x.mat||'',4);cell(String(o.x.qty),5);
+    cell(String(o.cut),6,{b:1,c:o.cut?GRN:MUT});cell(String(o.bal),7,{b:1,c:o.bal?RED:MUT});
+    cell(o.last?(o.last.at.replace(/\/\d{4}/,'')+(o.last.by?' '+o.last.by:'')):'-',8,{c:o.last?[29,36,51]:MUT});
+    cell(o.ready?'YES':(o.cut?'NO':'-'),9,{b:1,c:o.ready?GRN:MUT});
+    rl.forEach((t,j)=>doc.text(x+3,y+11+j*9,t,7.5));
+    y+=h;doc.line(L,y,R,y,{s:[217,221,229]})});
+  y+=14;
+  const balList=S.R.filter(o=>o.bal).map(o=>o.x.name+(o.bal>1?' ×'+o.bal:'')),rdList=S.R.filter(o=>o.ready).map(o=>o.x.name+(o.cut>1?' ×'+o.cut:''));
+  const block=(title,txt,c)=>{const ln=wrap(txt,W-16,9);const h=ln.length*12+24;if(y+h>790){foot();head()}
+    doc.rect(L,y,W,h,{s:c});doc.text(L+8,y+13,title,8,{b:1,c});ln.forEach((t,j)=>doc.text(L+8,y+27+j*12,t,9));y+=h+8};
+  block('READY FOR DELIVERY ('+S.rd+' pcs)',rdList.join(', ')||'None yet.',ACC);
+  block('BALANCE — STILL TO CUT ('+S.b+' pcs)',balList.join(', ')||'Nothing left — all pieces cut.',S.b?RED:GRN);
+  block('DELIVERY REMARKS',r.note||'-',[120,126,140]);
+  if(y+60>790){foot();head()}
+  y+=30;[['Cutter',by],['Checked by',''],['Received by (site)','']].forEach((s,i)=>{const sx=L+i*(W/3);doc.line(sx+4,y,sx+W/3-12,y,{s:[60,66,80]});doc.text(sx+4,y+11,s[0]+(s[1]?': '+s[1]:''),8,{c:MUT});doc.text(sx+4,y+22,'Date:',8,{c:MUT})});
+  foot();
+  const n=doc.pages.length;doc.pages.forEach((p,i)=>p.push(`BT /F1 7 Tf 0.42 0.45 0.52 rg ${R-40} 22 Td (Page ${i+1} of ${n}) Tj ET`));
+  return doc.build(logo)}
+function dlName(){return'Cutting Report '+PJ.code+' '+stamp().slice(0,10).replace(/\//g,'-')+'.pdf'}
+$('#dlPdf').onclick=()=>{$('#dlErr').textContent='';try{const b=makeDeliveryPdf(),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=dlName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('PDF created ✔')}catch(e){$('#dlErr').textContent='Could not make the PDF: '+e.message}};
+$('#dlShare').onclick=async()=>{$('#dlErr').textContent='';try{const f=new File([makeDeliveryPdf()],dlName(),{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:dlName(),text:'Cutting report '+PJ.code});else $('#dlPdf').click()}catch(e){if(e.name!=='AbortError')$('#dlErr').textContent='Could not share: '+e.message}};
 conn();renderHist();setMode(st.mode||'bal');if(st.code){$('#code').value=st.code}
 </script>
 </body>
