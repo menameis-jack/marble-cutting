@@ -1032,6 +1032,8 @@ $('#bOnPush').onclick=async()=>{if(!online())return showModal('Set up first','Co
   showToast(n+' project(s) sent online')};
 setInterval(()=>{if(online()&&document.visibilityState==='visible')syncAll(true)},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncAll(true)});
+  // also refresh as soon as the internet comes back or the window is used again (after sleep, days later, etc.)
+  window.addEventListener('online',()=>syncAll(true)); window.addEventListener('focus',()=>syncAll(true)); window.addEventListener('pageshow',()=>syncAll(true));
 
 function monRegister(silent){const P=S.project,code=String(P.code||'').trim();
   if(!code){if(!silent)showModal('Project code needed','Type a <b>Project Code</b> in the Project section first. The monitor files each cutting list by its project code.');return false}
