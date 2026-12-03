@@ -283,8 +283,14 @@ function makeDeliveryPdf(){const r=dlRec(),S=dlStats(),doc=PDF(),L=30,R=565,W=R-
   return doc.build(logo)}
 function dlName(){return'Cutting Report '+PJ.code+' '+stamp().slice(0,10).replace(/\//g,'-')+'.pdf'}
 $('#dlPdf').onclick=()=>{$('#dlErr').textContent='';try{const b=makeDeliveryPdf(),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=dlName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('PDF created ✔')}catch(e){$('#dlErr').textContent='Could not make the PDF: '+e.message}};
-$('#dlShare').onclick=async()=>{$('#dlErr').textContent='';try{const f=new File([makeDeliveryPdf()],dlName(),{type:'application/pdf'});
-  if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:dlName(),text:'Cutting report '+PJ.code});else $('#dlPdf').click()}catch(e){if(e.name!=='AbortError')$('#dlErr').textContent='Could not share: '+e.message}};
+$('#dlShare').onclick=async()=>{$('#dlErr').textContent='';let f;
+  try{f=new File([makeDeliveryPdf()],dlName(),{type:'application/pdf'})}catch(e){$('#dlErr').textContent='Could not make the PDF: '+e.message;return}
+  const tries=[{files:[f]},{files:[f],title:dlName()}];
+  for(const d of tries){try{if(navigator.canShare&&!navigator.canShare(d))continue;await navigator.share(d);return}
+    catch(e){if(e.name==='AbortError')return}}
+  // this phone/browser blocks sharing files directly → save it, then attach in WhatsApp
+  const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+  $('#dlErr').innerHTML='<span style="color:var(--ink)">This browser does not allow sharing files directly, so the PDF was <b>saved to Downloads</b>.<br>In WhatsApp tap 📎 → <b>Document</b> → choose <b>'+esc(f.name)+'</b>.</span>'};
 conn();renderHist();setMode(st.mode||'bal');if(st.code){$('#code').value=st.code}
 </script>
 </body>
