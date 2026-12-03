@@ -41,6 +41,8 @@ input:focus,textarea:focus{outline:none;border-color:var(--acc)}
 .pc.was{border-style:dashed}
 .sum{font-size:15px;line-height:1.5;margin-top:10px;padding:10px;border-radius:10px;background:#f6f8fb}
 .err{color:var(--red);font-size:14px;font-weight:600;margin-top:8px}
+.err .nf{font-size:20px;font-weight:800;letter-spacing:.04em;margin-bottom:4px}
+#code.bad{border-color:var(--red)!important;background:#fdecea}
 .ok{color:var(--grn);font-size:15px;font-weight:700;margin-top:8px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1d2433;color:#fff;padding:11px 18px;border-radius:10px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9;max-width:90%;text-align:center}
 details summary{font-weight:700;cursor:pointer;color:var(--mut);font-size:14px}
@@ -57,7 +59,7 @@ footer{text-align:center;font-size:11px;color:var(--mut);padding:10px 0 24px}
   <div class="card">
     <label class="f" for="code">Project code</label>
     <div class="row"><input id="code" placeholder="e.g. RMF-201240" autocomplete="off" autocapitalize="characters" enterkeyhint="go"><button class="btn small pri" id="bLoad" type="button">Open</button></div>
-    <div class="err" id="cerr"></div>
+    <div class="err" id="cerr"></div><script>document.getElementById('code').addEventListener('input',e=>{e.target.classList.remove('bad');const c=document.getElementById('cerr');if(c.querySelector('.nf'))c.innerHTML=''});</script>
   </div>
 
   <div id="work" style="display:none">
@@ -108,7 +110,13 @@ function resetSel(){sel={};Object.entries(PJ.pieces).forEach(([k,x])=>{sel[k]=st
 async function load(){const code=$('#code').value.trim();$('#cerr').textContent='';$('#sok').textContent='';if(!code){$('#cerr').textContent='Type the project code.';return}
   $('#bLoad').disabled=true;$('#bLoad').textContent='…';
   try{const j=await api({action:'project',code});PJ=j.project;st.code=PJ.code;save();$('#code').value=PJ.code;$('#typed').value='';resetSel();render();$('#work').style.display='';setTimeout(()=>$('#grid').scrollIntoView({behavior:'smooth',block:'start'}),50)}
-  catch(e){$('#cerr').textContent=e.message;$('#work').style.display='none';PJ=null}finally{$('#bLoad').disabled=false;$('#bLoad').textContent='Open'}}
+  catch(e){$('#work').style.display='none';PJ=null;
+    if(/not registered|not found/i.test(e.message)){
+      // wrong / unknown project code: say it plainly and let him retype it
+      $('#cerr').innerHTML='<div class="nf">❌ NOT FOUND</div>Project code <b>'+esc(code.toUpperCase())+'</b> does not exist.<br>Check the code at the top of your cutting list and type it again.';
+      const c=$('#code');c.classList.add('bad');c.focus();c.select();
+    } else $('#cerr').textContent=e.message;
+  }finally{$('#bLoad').disabled=false;$('#bLoad').textContent='Open'}}
 function setMode(m){st.mode=m;save();$('#mBal').classList.toggle('on',m==='bal');$('#mDone').classList.toggle('on',m==='done');if(PJ){$('#typed').value='';resetSel();render()}}
 function render(){const S=stats(),pc=S.t?Math.round(S.c/S.t*100):0;
   $('#pjInfo').innerHTML=`<b>${esc(PJ.code)}</b> · ${esc([PJ.name,PJ.location].filter(Boolean).join(' · '))}<div class="bar"><i style="width:${pc}%"></i></div><small>${S.c} of ${S.t} cut · <b style="color:var(--red)">${S.b} balance</b> before this report</small>`;
