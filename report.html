@@ -47,6 +47,16 @@ input:focus,textarea:focus{outline:none;border-color:var(--acc)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1d2433;color:#fff;padding:11px 18px;border-radius:10px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9;max-width:90%;text-align:center}
 details summary{font-weight:700;cursor:pointer;color:var(--mut);font-size:14px}
 .hist div{font-size:13px;border-bottom:1px solid var(--line);padding:6px 0}
+.lists select{width:100%;font-size:16px;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-family:inherit;color:var(--ink);margin-bottom:4px}
+.lists select.bal{border-color:#f3b5b1;background:#fff8f7}
+.lists select.done{border-color:#a9dcbd;background:#f6fcf8}
+.lists .lh{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px}
+.lists .lh .f{margin:0}
+.lists .rf{border:none;background:none;font-size:14px;color:var(--acc);font-weight:700;padding:4px}
+.lists .cnt{display:inline-block;background:var(--red);color:#fff;border-radius:10px;padding:0 7px;font-size:11px;margin-left:4px;vertical-align:middle}
+.lists .cnt.g{background:var(--grn)}
+.matline{font-size:13px;color:var(--mut);margin:2px 0 12px;min-height:0}
+.pc .m{display:block;font-size:10px;font-weight:600;color:#8a5a00;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .warnbox{background:#fff7e8;border:1px solid #f1c47a;border-radius:12px;padding:12px;font-size:14px}
 .dlsum{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 8px}
 .dlsum div{background:#f6f8fb;border-radius:10px;padding:8px 4px;text-align:center;font-size:11px;color:var(--mut);font-weight:700}
@@ -68,8 +78,17 @@ footer{text-align:center;font-size:11px;color:var(--mut);padding:10px 0 24px}
 <main>
   <div class="card" id="notSet" style="display:none"><div class="warnbox"><b>This page is not connected yet.</b><br>Open the <b>Cutting team link</b> the office sent you (one time only). After that this page remembers the connection.</div></div>
 
+  <div class="card lists" id="listsCard" style="display:none">
+    <div class="lh"><label class="f" for="selBal">Projects with balance <span class="cnt" id="nBal">0</span></label><button class="rf" id="bRef" type="button">🔄 Refresh</button></div>
+    <select id="selBal" class="bal"><option value="">— choose a project still to cut —</option></select>
+    <div class="matline" id="matBal"></div>
+    <div class="lh"><label class="f" for="selDone">Completed projects <span class="cnt g" id="nDone">0</span></label></div>
+    <select id="selDone" class="done"><option value="">— choose a completed project —</option></select>
+    <div class="matline" id="lstMsg"></div>
+  </div>
+
   <div class="card">
-    <label class="f" for="code">Project code</label>
+    <label class="f" for="code">Project code <small style="text-transform:none;font-weight:400">(or pick from the lists above)</small></label>
     <div class="row"><input id="code" placeholder="e.g. RMF-201240" autocomplete="off" autocapitalize="characters" enterkeyhint="go"><button class="btn small pri" id="bLoad" type="button">Open</button></div>
     <div class="err" id="cerr"></div><script>document.getElementById('code').addEventListener('input',e=>{e.target.classList.remove('bad');const c=document.getElementById('cerr');if(c.querySelector('.nf'))c.innerHTML=''});</script>
   </div>
@@ -133,7 +152,7 @@ function stats(){let t=0,c=0;Object.values(PJ.pieces).forEach(x=>{t+=x.qty;c+=Ma
 function resetSel(){sel={};Object.entries(PJ.pieces).forEach(([k,x])=>{sel[k]=st.mode==='bal'?x.qty-Math.min(x.qty,x.done.length):0})}
 async function load(){const code=$('#code').value.trim();$('#cerr').textContent='';$('#sok').textContent='';if(!code){$('#cerr').textContent='Type the project code.';return}
   $('#bLoad').disabled=true;$('#bLoad').textContent='…';
-  try{const j=await api({action:'project',code});PJ=j.project;st.code=PJ.code;save();$('#code').value=PJ.code;$('#typed').value='';resetSel();render();$('#work').style.display='';setTimeout(()=>$('#grid').scrollIntoView({behavior:'smooth',block:'start'}),50)}
+  try{const j=await api({action:'project',code});PJ=j.project;st.code=PJ.code;save();$('#code').value=PJ.code;if(ALL){ALL[nrm(PJ.code)]=PJ;renderLists()}$('#typed').value='';resetSel();render();$('#work').style.display='';setTimeout(()=>$('#grid').scrollIntoView({behavior:'smooth',block:'start'}),50)}
   catch(e){$('#work').style.display='none';PJ=null;
     if(/not registered|not found/i.test(e.message)){
       // wrong / unknown project code: say it plainly and let him retype it
@@ -147,7 +166,7 @@ function render(){const S=stats(),pc=S.t?Math.round(S.c/S.t*100):0;
   $('#modeHint').innerHTML=st.mode==='bal'?'Red = <b>still to cut</b>. Tap a piece you <b>finished</b> to clear it.':'Tap the pieces you <b>finished</b> — they turn green.';
   $('#grid').innerHTML=Object.entries(PJ.pieces).map(([k,x])=>{const n=sel[k]||0,cut=Math.min(x.qty,x.done.length),cls=n?(st.mode==='bal'?'selbal':'seldone'):'';
     const sub=st.mode==='bal'?(n?(x.qty>1?n+' of '+x.qty+' to cut':'to cut'):'cut ✔'):(cut>=x.qty?'already cut':(n?'done now':(cut?cut+'/'+x.qty+' cut':'')));
-    return`<div class="pc ${cls} ${cut>=x.qty&&st.mode==='done'?'was':''}" data-k="${esc(k)}">${esc(x.name)}${x.qty>1?`<span class="q">×${x.qty}</span>`:''}<small>${sub}</small></div>`}).join('');
+    return`<div class="pc ${cls} ${cut>=x.qty&&st.mode==='done'?'was':''}" data-k="${esc(k)}">${esc(x.name)}${x.qty>1?`<span class="q">×${x.qty}</span>`:''}${x.mat?`<span class="m">${esc(x.mat)}</span>`:''}<small>${sub}</small></div>`}).join('');
   summary();renderDl()}
 function summary(){const S=stats();let msg;
   if(st.mode==='bal'){const bal=[],cutNow=[];Object.entries(PJ.pieces).forEach(([k,x])=>{const n=sel[k]||0,want=x.qty-Math.min(x.qty,n),have=Math.min(x.qty,x.done.length);if(n)bal.push(x.name+(n>1?' ×'+n:''));if(want>have)cutNow.push(x.name+(want-have>1?' ×'+(want-have):''))});
@@ -179,9 +198,29 @@ async function send(){if(!PJ)return;$('#serr').textContent='';$('#sok').textCont
   try{const j=await api({action:'report',code:PJ.code,mode:st.mode,keys,by,at:stamp()});PJ=j.project;
     $('#sok').innerHTML=`✔ Sent to office. ${esc(PJ.code)}: <b>${j.stats.b}</b> of ${j.stats.t} pcs balance.${j.cut.length?'<br>Marked cut: '+esc(j.cut.join(', ')):''}${j.back.length?'<br>Back to balance: '+esc(j.back.join(', ')):''}`;
     st.hist.unshift({t:stamp(),m:`${PJ.code} · ${st.mode==='bal'?'Balance':'Completed'}: ${keys.length?keys.map(k=>PJ.pieces[k].name).join(', '):'NONE'} → balance ${j.stats.b}/${j.stats.t}`});st.hist=st.hist.slice(0,20);save();renderHist();
-    $('#typed').value='';resetSel();render();toast('Report sent ✔')}
+    $('#typed').value='';resetSel();render();toast('Report sent ✔');ALL[nrm(PJ.code)]=PJ;renderLists();loadLists(true)}
   catch(e){$('#serr').textContent=e.message+' — nothing was sent.'}finally{$('#bSend').disabled=false;$('#bSend').textContent='✔ Submit report'}}
 $('#bSend').onclick=send;
+let ALL={};
+const pstats=pj=>{let t=0,c=0;Object.values(pj.pieces||{}).forEach(x=>{t+=x.qty;c+=Math.min(x.qty,x.done.length)});return{t,c,b:t-c}};
+const balMats=pj=>[...new Set(Object.values(pj.pieces||{}).filter(x=>x.done.length<x.qty).map(x=>String(x.mat||'').trim()).filter(Boolean))];
+async function loadLists(quiet){if(!st.u)return;$('#listsCard').style.display='';if(!quiet)$('#lstMsg').textContent='Loading projects…';
+  try{const j=await api({action:'all'});ALL=j.projects||{};renderLists();$('#lstMsg').textContent=''}
+  catch(e){$('#lstMsg').innerHTML='<span style="color:var(--red)">'+esc(e.message)+'</span>'}}
+function renderLists(){const ps=Object.values(ALL).map(pj=>({pj,s:pstats(pj)}));
+  const bal=ps.filter(x=>x.s.b>0).sort((a,b)=>b.s.b-a.s.b||a.pj.code.localeCompare(b.pj.code));
+  const done=ps.filter(x=>x.s.t>0&&x.s.b===0).sort((a,b)=>String(b.pj.updated).localeCompare(String(a.pj.updated)));
+  const label=pj=>[pj.name,pj.location].filter(Boolean).join(' · ');
+  $('#selBal').innerHTML=`<option value="">${bal.length?'— choose a project still to cut —':'No balance — everything is cut ✔'}</option>`+bal.map(x=>{const m=balMats(x.pj);return`<option value="${esc(x.pj.code)}">${esc(x.pj.code)} — ${esc(label(x.pj))} · ${x.s.b} of ${x.s.t} left${m.length?' · '+esc(m.join(', ')):''}</option>`}).join('');
+  $('#selDone').innerHTML=`<option value="">${done.length?'— choose a completed project —':'No completed projects yet'}</option>`+done.map(x=>`<option value="${esc(x.pj.code)}">${esc(x.pj.code)} — ${esc(label(x.pj))} · ${x.s.t} pcs ✔</option>`).join('');
+  $('#nBal').textContent=bal.length;$('#nDone').textContent=done.length;
+  const tot=bal.reduce((a,x)=>a+x.s.b,0);
+  $('#matBal').innerHTML=bal.length?`<b style="color:var(--red)">${tot}</b> piece(s) still to cut in ${bal.length} project(s)`:'';
+  ['#selBal','#selDone'].forEach(id=>{const v=st.code&&[...$(id).options].some(o=>o.value===st.code)?st.code:'';$(id).value=v})}
+function pick(v){if(!v)return;$('#code').value=v;if(PJ&&PJ.code===v&&$('#work').style.display!=='none')return;load()}
+$('#selBal').onchange=e=>{$('#selDone').value='';pick(e.target.value)};
+$('#selDone').onchange=e=>{$('#selBal').value='';pick(e.target.value)};
+$('#bRef').onclick=()=>loadLists(false);
 function renderHist(){$('#hist').innerHTML=st.hist.map(h=>`<div><b>${esc(h.t)}</b><br>${esc(h.m)}</div>`).join('')||'<div>No reports yet.</div>'}
 function conn(){$('#notSet').style.display=st.u?'none':'';$('#st').innerHTML=st.u?(navigator.onLine?'<span style="color:var(--grn)">● online</span>':'<span style="color:var(--red)">● no internet</span>'):'<span style="color:var(--red)">● not connected</span>'}
 window.addEventListener('online',conn);window.addEventListener('offline',conn);
@@ -291,7 +330,8 @@ $('#dlShare').onclick=async()=>{$('#dlErr').textContent='';let f;
   // this phone/browser blocks sharing files directly → save it, then attach in WhatsApp
   const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
   $('#dlErr').innerHTML='<span style="color:var(--ink)">This browser does not allow sharing files directly, so the PDF was <b>saved to Downloads</b>.<br>In WhatsApp tap 📎 → <b>Document</b> → choose <b>'+esc(f.name)+'</b>.</span>'};
-conn();renderHist();setMode(st.mode||'bal');if(st.code){$('#code').value=st.code}
+conn();renderHist();setMode(st.mode||'bal');if(st.code){$('#code').value=st.code}loadLists(false);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')loadLists(true)});
 </script>
 </body>
 </html>
