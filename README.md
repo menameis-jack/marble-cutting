@@ -7,6 +7,7 @@ distribution without written permission is not permitted.
 |---|---|
 | `index.html` — **Marble Cutting List Prep** | Office (PIN): cutting lists, slab layouts, PDF, Production Monitor, **Users & keys** |
 | `maker.html` — **Marble TXT Maker** | Staff with a key: make the list, the PDF, and send it to the cutter monitor |
+| `list.html` — **Marble Cutting List** | TXT makers / office: import Excel, CSV, Word, PDF or notes, elevation drawings PDF, slab estimate, send to the cutter monitor |
 | `report.html` — **Cutting Report** | Cutting team with a key, on their phone: submit balance / completed pieces |
 | `Code.gs` — online store | Google Apps Script behind the Google Sheet (template: PIN and secret are placeholders) |
 
