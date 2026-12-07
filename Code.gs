@@ -1,13 +1,17 @@
 /**
- * Marble Cutting Monitor — online store
+ * Marble Cutting Monitor — online store  v2 (user keys)
  * Designed & Developed by Thady Juinio © 2026
  *
- * Paste this whole file into Google Apps Script (Extensions ▸ Apps Script in a Google Sheet),
- * change the PIN below, then Deploy ▸ New deployment ▸ Web app
- *   Execute as: Me      Who has access: Anyone
- * Copy the Web app URL into Marble Cutting List Prep ▸ Online monitor.
+ * Office (admin) signs in with the PIN. Everyone else uses a personal KEY
+ * that works on ONE device. Keys are made in Marble Cutting List Prep ▸ Monitor ▸ Users
+ * and listed in the "Users" tab of this sheet (Active = Yes/No).
+ *
+ * After changing this code: Deploy ▸ Manage deployments ▸ ✏ ▸ Version: New version ▸ Deploy
+ * (the Web app URL stays the same).
  */
-const PIN = '1234';          // ← change this to your team PIN (the same PIN goes into the app)
+const PIN = '1234';                 // ← office / admin PIN
+const ENGINE_SECRET = 'CHANGE_ME';  // ← unlock code for the PDF engine (keep private)
+const OFFLINE_DAYS = 7;             // pages keep working offline this many days after a key check
 
 /* ===================== web entry points ===================== */
 function doGet(e) { return reply_(handle_((e && e.parameter) || {}, sheetStore_())); }
@@ -21,13 +25,17 @@ function doPost(e) {
 function reply_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
 /* ===================== storage in this Google Sheet ===================== */
+const UCOLS = ['Name', 'Role', 'Key', 'Active', 'Device', 'Activated', 'Last seen', 'Notes'];
 function sheetStore_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = ss.getSheetByName('Projects') || ss.insertSheet('Projects');
   const lg = ss.getSheetByName('Log') || ss.insertSheet('Log');
+  const us = ss.getSheetByName('Users') || ss.insertSheet('Users');
   if (sh.getLastRow() === 0) sh.appendRow(['Key', 'Project code', 'Project', 'Total', 'Cut', 'Balance', 'Updated', 'Data (do not edit)']);
   if (lg.getLastRow() === 0) lg.appendRow(['Time', 'Project code', 'Action', 'By', 'Pieces', 'Cut', 'Back to balance', 'Balance after']);
+  if (us.getLastRow() === 0) us.appendRow(UCOLS);
   const rows = () => sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues() : [];
+  const urows = () => us.getLastRow() > 1 ? us.getRange(2, 1, us.getLastRow() - 1, 8).getValues() : [];
   return {
     all() { const o = {}; rows().forEach(r => { try { o[r[0]] = JSON.parse(r[7]); } catch (e) {} }); return o; },
     get(k) { const r = rows().find(r => r[0] === k); return r ? JSON.parse(r[7]) : null; },
@@ -37,20 +45,78 @@ function sheetStore_() {
       if (i >= 0) sh.getRange(i + 2, 1, 1, 8).setValues([line]); else sh.appendRow(line);
     },
     del(k) { const i = rows().findIndex(r => r[0] === k); if (i >= 0) sh.deleteRow(i + 2); },
-    log(a) { lg.appendRow(a); }
+    log(a) { lg.appendRow(a); },
+    users() { return urows().map(r => ({ name: String(r[0]), role: String(r[1]), key: String(r[2]), active: /^y/i.test(String(r[3])), device: String(r[4]), activated: String(r[5]), seen: String(r[6]), notes: String(r[7]) })); },
+    putUser(u) {
+      const line = [u.name, u.role, u.key, u.active ? 'Yes' : 'No', u.device || '', u.activated || '', u.seen || '', u.notes || ''];
+      const i = urows().findIndex(r => String(r[2]) === u.key);
+      if (i >= 0) us.getRange(i + 2, 1, 1, 8).setValues([line]); else us.appendRow(line);
+    },
+    delUser(key) { const i = urows().findIndex(r => String(r[2]) === key); if (i >= 0) us.deleteRow(i + 2); }
   };
 }
 
 /* ===================== logic (pure — no Google services) ===================== */
 function nrm_(x) { return String(x || '').toUpperCase().replace(/\s+/g, '').replace(/[‐–—]/g, '-'); }
+function nkey_(x) { return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function stats_(pj) { let t = 0, c = 0; Object.keys(pj.pieces || {}).forEach(k => { const x = pj.pieces[k]; t += x.qty; c += Math.min(x.qty, x.done.length); }); return { t: t, c: c, b: t - c }; }
 function now_() { const d = new Date(), z = n => String(n).padStart(2, '0'); return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+function newKey_(store) {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', have = {};
+  store.users().forEach(u => have[nkey_(u.key)] = 1);
+  for (let n = 0; n < 200; n++) {
+    let k = ''; for (let i = 0; i < 4; i++) k += A.charAt(Math.floor(Math.random() * A.length));
+    if (!have[nkey_('RMF' + k)]) return 'RMF-' + k;
+  }
+  throw new Error('Could not make a new key');
+}
+/* who is calling: the office PIN (admin) or a personal key bound to one device */
+function who_(p, store) {
+  if (p.pin !== undefined && p.pin !== '' && String(p.pin) === String(PIN)) return { ok: true, admin: true, name: 'office', role: 'Office' };
+  if (p.pin !== undefined && p.pin !== '' && !p.key) return { ok: false, error: 'Wrong PIN' };
+  const k = nkey_(p.key), dev = String(p.dev || '');
+  if (!k) return { ok: false, error: 'Enter your key', code: 'NOKEY' };
+  const u = store.users().find(x => nkey_(x.key) === k);
+  if (!u) return { ok: false, error: 'This key does not exist. Check it or ask the office.', code: 'BADKEY' };
+  if (!u.active) return { ok: false, error: 'This key has been switched off. Ask the office.', code: 'OFF' };
+  if (!dev) return { ok: false, error: 'Device missing', code: 'NODEV' };
+  if (u.device && u.device !== dev) return { ok: false, error: 'This key is already used on another device. Ask the office to reset it.', code: 'OTHERDEV' };
+  const first = !u.device;
+  u.seen = now_(); if (first) { u.device = dev; u.activated = u.seen; }
+  if (first || p.action === 'activate') store.putUser(u);   // write only when something changed or on a key check
+  return { ok: true, admin: false, name: u.name, role: u.role, key: u.key, first: first };
+}
 
 function handle_(p, store) {
-  if (String(p.pin || '') !== String(PIN)) return { ok: false, error: 'Wrong PIN' };
   const a = String(p.action || '');
-  if (a === 'ping') return { ok: true, time: now_() };
+  const me = who_(p, store);
+  if (!me.ok) return me;
+  const by = me.admin ? String(p.by || 'office') : me.name;   // keys always log the person's own name
+  const unlock = { secret: ENGINE_SECRET, days: OFFLINE_DAYS };
+
+  if (a === 'ping') return Object.assign({ ok: true, time: now_(), name: me.name, role: me.role, admin: me.admin }, unlock);
+  if (a === 'activate') return Object.assign({ ok: true, name: me.name, role: me.role, admin: me.admin, first: !!me.first }, unlock);
   if (a === 'all') return { ok: true, projects: store.all() };
+
+  /* ---- user keys: office (PIN) only ---- */
+  if (/^user/.test(a)) {
+    if (!me.admin) return { ok: false, error: 'Only the office can manage keys' };
+    if (a === 'users') return { ok: true, users: store.users() };
+    if (a === 'userAdd') {
+      const name = String(p.name || '').trim(); if (!name) return { ok: false, error: 'Type the person\'s name' };
+      const u = { name: name, role: String(p.role || 'TXT maker'), key: newKey_(store), active: true, device: '', activated: '', seen: '', notes: String(p.notes || '') };
+      store.putUser(u); store.log([now_(), '', 'Key created', 'office', u.name + ' (' + u.role + ')', '', '', '']);
+      return { ok: true, user: u, users: store.users() };
+    }
+    const u = store.users().find(x => nkey_(x.key) === nkey_(p.key));
+    if (!u) return { ok: false, error: 'Key not found' };
+    if (a === 'userSet') { u.active = !!p.active; store.putUser(u); store.log([now_(), '', u.active ? 'Key switched on' : 'Key switched off', 'office', u.name, '', '', '']); }
+    else if (a === 'userReset') { u.device = ''; u.activated = ''; store.putUser(u); store.log([now_(), '', 'Key device reset', 'office', u.name, '', '', '']); }
+    else if (a === 'userDel') { store.delUser(u.key); store.log([now_(), '', 'Key deleted', 'office', u.name, '', '', '']); }
+    else return { ok: false, error: 'Unknown action' };
+    return { ok: true, users: store.users() };
+  }
+
   const key = nrm_(p.code || (p.project && p.project.code));
   if (!key) return { ok: false, error: 'Project code missing' };
 
@@ -63,9 +129,9 @@ function handle_(p, store) {
       pieces[nrm_(k)] = { name: String(x.name || k), qty: Math.max(1, parseInt(x.qty, 10) || 1), done: [], size: x.size || '', mat: x.mat || '', view: x.view || '' };
     });
     if (old) Object.keys(old.pieces).forEach(k => { const o = old.pieces[k]; if (pieces[k]) pieces[k].done = o.done.slice(0, pieces[k].qty); else if (o.done.length) lost.push(o.name); });
-    const pj = { code: String(inc.code), name: inc.name || '', location: inc.location || '', client: inc.client || '', registered: old ? old.registered : now_(), updated: now_(), pieces: pieces };
+    const pj = { code: String(inc.code).toUpperCase(), name: inc.name || '', location: inc.location || '', client: inc.client || '', registered: old ? old.registered : now_(), updated: now_(), sentBy: by, pieces: pieces };
     store.put(key, pj);
-    store.log([now_(), pj.code, old ? 'Updated list' : 'Registered list', p.by || '', Object.keys(pieces).length + ' marks', '', '', stats_(pj).b]);
+    store.log([now_(), pj.code, old ? 'Updated list' : 'Registered list', by, Object.keys(pieces).length + ' marks', '', '', stats_(pj).b]);
     return { ok: true, project: pj, lost: lost, isNew: !old };
   }
 
@@ -73,7 +139,7 @@ function handle_(p, store) {
   if (!pj) return { ok: false, error: 'Project code ' + p.code + ' is not registered' };
 
   if (a === 'report') {
-    const mode = p.mode === 'done' ? 'done' : 'bal', keys = (p.keys || []).map(nrm_), by = String(p.by || ''), at = String(p.at || now_());
+    const mode = p.mode === 'done' ? 'done' : 'bal', keys = (p.keys || []).map(nrm_), at = String(p.at || now_());
     const cut = [], back = [], ignored = [], cnt = {};
     keys.forEach(k => { if (pj.pieces[k]) cnt[k] = (cnt[k] || 0) + 1; else ignored.push(k); });
     if (mode === 'done') {
@@ -92,18 +158,22 @@ function handle_(p, store) {
   }
 
   if (a === 'set') {
-    const k = nrm_(p.key), x = pj.pieces[k];
+    if (!me.admin) return { ok: false, error: 'Only the office can change pieces by hand' };
+    const k = nrm_(p.key2 || p.piece || p.key), x = pj.pieces[k];
     if (!x) return { ok: false, error: 'Piece not found' };
-    if (p.op === 'undo') { if (x.done.length) x.done.pop(); } else if (x.done.length < x.qty) x.done.push({ at: now_(), by: String(p.by || 'office') });
+    if (p.op === 'undo') { if (x.done.length) x.done.pop(); } else if (x.done.length < x.qty) x.done.push({ at: now_(), by: by });
     pj.updated = now_(); store.put(key, pj);
-    store.log([now_(), pj.code, p.op === 'undo' ? 'Office undo' : 'Office marked cut', p.by || 'office', x.name, p.op === 'undo' ? '' : x.name, p.op === 'undo' ? x.name : '', stats_(pj).b]);
+    store.log([now_(), pj.code, p.op === 'undo' ? 'Office undo' : 'Office marked cut', by, x.name, p.op === 'undo' ? '' : x.name, p.op === 'undo' ? x.name : '', stats_(pj).b]);
     return { ok: true, project: pj };
   }
 
-  if (a === 'delete') { store.del(key); store.log([now_(), pj.code, 'Removed from monitor', p.by || '', '', '', '', '']); return { ok: true }; }
+  if (a === 'delete') {
+    if (!me.admin) return { ok: false, error: 'Only the office can remove projects' };
+    store.del(key); store.log([now_(), pj.code, 'Removed from monitor', by, '', '', '', '']); return { ok: true };
+  }
 
   return { ok: false, error: 'Unknown action' };
 }
 
 /* for local testing only (ignored by Google) */
-if (typeof module !== 'undefined') module.exports = { handle_, stats_, nrm_, PIN };
+if (typeof module !== 'undefined') module.exports = { handle_, stats_, nrm_, nkey_, PIN };

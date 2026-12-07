@@ -1,20 +1,32 @@
-# Marble Cutting List Prep
+# RMF Marble Cutting Tools
 
-Designed & Developed by Thady Juinio © 2026
+Designed & Developed by Thady Juinio © 2026. All rights reserved. Licensed software: copying, resale or
+distribution without written permission is not permitted.
 
 | Page | Who uses it |
 |---|---|
-| `index.html` — **Marble Cutting List Prep** | Office: cutting lists, slab layouts, PDF, Production Monitor |
-| `report.html` — **Cutting Report** | Cutting team, on their phone: submit balance / completed pieces |
-| `Code.gs` — online store | Paste into Google Apps Script once (see below) |
+| `index.html` — **Marble Cutting List Prep** | Office (PIN): cutting lists, slab layouts, PDF, Production Monitor, **Users & keys** |
+| `maker.html` — **Marble TXT Maker** | Staff with a key: make the list, the PDF, and send it to the cutter monitor |
+| `report.html` — **Cutting Report** | Cutting team with a key, on their phone: submit balance / completed pieces |
+| `Code.gs` — online store | Google Apps Script behind the Google Sheet (template: PIN and secret are placeholders) |
 
-## One-time setup of the online store (about 5 minutes)
+## How access works
 
-1. Open <https://sheets.new> with the office Google account. Name the sheet **Marble Cutting Monitor**.
-2. **Extensions ▸ Apps Script.** Delete what is there, paste the whole of `Code.gs`, change `PIN` on line 11, press 💾 Save.
-3. **Deploy ▸ New deployment ▸** ⚙ **Web app**. Execute as: **Me**. Who has access: **Anyone**. Press **Deploy**, allow access, copy the **Web app URL** (ends with `/exec`).
-4. Open Marble Cutting List Prep ▸ **📊 Monitor** ▸ **🌐 Online monitor**. Paste the URL and the PIN, press **Save & test connection** (🟢 online).
-5. Press **📲 Copy link for cutting team** and send that link to the cutting team once.
+* Every page opens with a lock screen. Each person types a **personal key** (`RMF-XXXX`), which the office
+  makes in Marble Cutting List Prep ▸ 📊 Monitor ▸ **👥 Users & keys**.
+* A key works on **one device only**. A copied key on another phone is refused; the office can **Reset device**,
+  switch a key **Off**, or delete it.
+* The apps are stored encrypted and only open after a key check. They keep working offline for 7 days, then
+  need the internet once to check the key again.
+* Everything sent (lists, cut reports) is logged in the Google Sheet under the person's own name.
 
-The Google Sheet shows every project (total, cut, balance) and a **Log** tab with every report.
-Changing `Code.gs` later: **Deploy ▸ Manage deployments ▸ ✏ ▸ Version: New version**, so the URL stays the same.
+## Install on a phone or computer
+
+* **Android (Chrome):** open the page ▸ ⋮ menu ▸ **Install app** (or *Add to Home screen*).
+* **iPhone (Safari):** open the page ▸ Share ▸ **Add to Home Screen**.
+* **Windows / Mac (Chrome or Edge):** open the page ▸ the **Install** icon in the address bar.
+
+## Changing the online store
+
+Edit the script in the Google Sheet (Extensions ▸ Apps Script), then **Deploy ▸ Manage deployments ▸ ✏ ▸
+Version: New version ▸ Deploy**. The web app address stays the same.
