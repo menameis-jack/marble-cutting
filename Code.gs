@@ -11,6 +11,7 @@
  */
 const PIN = '1234';                 // ← first office PIN (after a change in the office app, the new PIN is kept in Script properties)
 const ENGINE_SECRET = 'CHANGE_ME';  // ← unlock code for the PDF engine (keep private)
+const DEV_PIN = 'CHANGE_ME_DEV';     // ← developer PIN (Thady Juinio only): approves office computers and changes the logo
 const OFFLINE_DAYS = 7;             // pages keep working offline this many days after a key check
 
 /* ===================== web entry points ===================== */
@@ -53,6 +54,8 @@ function sheetStore_() {
       if (i >= 0) us.getRange(i + 2, 1, 1, 8).setValues([line]); else us.appendRow(line);
     },
     pin() { return PropertiesService.getScriptProperties().getProperty('OFFICE_PIN') || ''; },
+    prop(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; },
+    setProp(k, v) { const P = PropertiesService.getScriptProperties(); if (v === '' || v == null) P.deleteProperty(k); else P.setProperty(k, String(v)); },
     setPin(v) { PropertiesService.getScriptProperties().setProperty('OFFICE_PIN', String(v)); },
     delUser(key) { const i = urows().findIndex(r => String(r[2]) === key); if (i >= 0) us.deleteRow(i + 2); }
   };
@@ -73,6 +76,13 @@ function newKey_(store) {
   throw new Error('Could not make a new key');
 }
 /* who is calling: the office PIN (admin) or a personal key bound to one device */
+/* ---- developer PIN, approved office devices, company logo ---- */
+function devOk_(p) { return DEV_PIN && DEV_PIN !== 'CHANGE_ME_DEV' && String(p.devPin || '') === String(DEV_PIN); }
+function officeDevs_(store) { try { return JSON.parse(store.prop('OFFICE_DEVS') || '[]'); } catch (e) { return []; } }
+function getLogo_(store) { const n = +store.prop('LOGO_N') || 0; let s = ''; for (let i = 0; i < n; i++) s += store.prop('LOGO_' + i); return s; }
+function setLogo_(store, data) { const old = +store.prop('LOGO_N') || 0; for (let i = 0; i < old; i++) store.setProp('LOGO_' + i, '');
+  const parts = []; for (let i = 0; i < data.length; i += 8000) parts.push(data.slice(i, i + 8000));
+  parts.forEach((c, i) => store.setProp('LOGO_' + i, c)); store.setProp('LOGO_N', parts.length); store.setProp('LOGO_V', data ? String(Date.now()) : ''); }
 function officePin_(store) { return String((store.pin && store.pin()) || PIN); }
 function who_(p, store) {
   if (p.pin !== undefined && p.pin !== '' && String(p.pin) === officePin_(store)) return { ok: true, admin: true, name: 'office', role: 'Office' };
@@ -109,9 +119,27 @@ function handle_(p, store) {
 
   if (a === 'ping') return Object.assign({ ok: true, time: now_(), name: me.name, role: me.role, admin: me.admin }, unlock);
   if (a === 'activate') {
+    if (me.admin) {                                   /* the office PIN works only on computers approved with the developer PIN */
+      const devs = officeDevs_(store), d = String(p.dev || '');
+      if (d && devs.indexOf(d) < 0) {
+        if (!devOk_(p)) return { ok: false, code: 'NEWDEV', error: 'This computer or phone is not approved for the office PIN yet. The developer PIN (Thady Juinio) is needed once.' };
+        devs.push(d); store.setProp('OFFICE_DEVS', JSON.stringify(devs.slice(-50))); store.log([now_(), '', 'Office device approved', 'developer', d.slice(0, 8), '', '', '']);
+      }
+    }
     const bad = appRefused_(me, p.app);
     if (bad) return { ok: false, error: bad, code: 'WRONGAPP' };
-    return Object.assign({ ok: true, name: me.name, role: me.role, admin: me.admin, first: !!me.first }, unlock);
+    return Object.assign({ ok: true, name: me.name, role: me.role, admin: me.admin, first: !!me.first, logoV: store.prop('LOGO_V') }, unlock);
+  }
+  if (a === 'logo') return { ok: true, logo: getLogo_(store), logoV: store.prop('LOGO_V') };
+  if (a === 'devCheck' || a === 'logoSet') {
+    if (!me.admin) return { ok: false, error: 'Only the office can do this' };
+    if (!devOk_(p)) return { ok: false, code: 'BADDEV', error: 'Wrong developer PIN' };
+    if (a === 'devCheck') return { ok: true };
+    const data = String(p.logo || '');
+    if (data && !/^data:image\/(png|jpeg|webp);base64,/.test(data)) return { ok: false, error: 'Not a picture' };
+    if (data.length > 400000) return { ok: false, error: 'The picture is too big — use a smaller logo' };
+    setLogo_(store, data); store.log([now_(), '', data ? 'Logo changed' : 'Logo reset to default', 'developer', '', '', '', '']);
+    return { ok: true, logoV: store.prop('LOGO_V') };
   }
   if (a === 'all') return { ok: true, projects: store.all() };
 
