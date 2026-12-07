@@ -87,6 +87,8 @@ function setLogo_(store, data) { const old = +store.prop('LOGO_N') || 0; for (le
   parts.forEach((c, i) => store.setProp('LOGO_' + i, c)); store.setProp('LOGO_N', parts.length); store.setProp('LOGO_V', data ? String(Date.now()) : ''); }
 function officePin_(store) { return String((store.pin && store.pin()) || PIN); }
 function who_(p, store) {
+  /* master PIN = developer PIN: opens every app on any machine, full office rights */
+  if (p.pin !== undefined && p.pin !== '' && devOk_({ devPin: p.pin }, store)) return { ok: true, admin: true, master: true, name: 'developer', role: 'Office' };
   if (p.pin !== undefined && p.pin !== '' && String(p.pin) === officePin_(store)) return { ok: true, admin: true, name: 'office', role: 'Office' };
   if (p.pin !== undefined && p.pin !== '' && !p.key) return { ok: false, error: 'Wrong PIN' };
   const k = nkey_(p.key), dev = String(p.dev || '');
@@ -121,7 +123,7 @@ function handle_(p, store) {
 
   if (a === 'ping') return Object.assign({ ok: true, time: now_(), name: me.name, role: me.role, admin: me.admin }, unlock);
   if (a === 'activate') {
-    if (me.admin) {                                   /* the office PIN works only on computers approved with the developer PIN */
+    if (me.admin && !me.master) {                     /* the office PIN works only on computers approved with the developer PIN */
       const all = officeDevs_(store), devs = all.slice(-OFFICE_MACHINES), d = String(p.dev || '');
       if (devs.indexOf(d) < 0) {
         if (!devOk_(p, store)) return { ok: false, code: 'NEWDEV', error: all.indexOf(d) >= 0
