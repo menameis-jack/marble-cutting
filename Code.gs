@@ -90,6 +90,16 @@ function who_(p, store) {
   return { ok: true, admin: false, name: u.name, role: u.role, key: u.key, first: first };
 }
 
+/* which app a key may open: the office PIN and "Office" keys open all; others only their own */
+const APP_NAMES = { office: 'Marble Cutting List Prep', maker: 'Marble TXT Maker', cutter: 'Cutting Report' };
+function roleApp_(role) { const r = String(role || '').toLowerCase(); return /cut/.test(r) ? 'cutter' : /txt|maker/.test(r) ? 'maker' : /office/.test(r) ? '' : 'maker'; }
+function appRefused_(me, app) {
+  if (me.admin || !app || !APP_NAMES[app]) return '';
+  const own = roleApp_(me.role);
+  if (!own || own === app) return '';
+  return 'This key is for ' + APP_NAMES[own] + ' only. Open ' + APP_NAMES[own] + ' and sign in there.';
+}
+
 function handle_(p, store) {
   const a = String(p.action || '');
   const me = who_(p, store);
@@ -98,7 +108,11 @@ function handle_(p, store) {
   const unlock = { secret: ENGINE_SECRET, days: OFFLINE_DAYS };
 
   if (a === 'ping') return Object.assign({ ok: true, time: now_(), name: me.name, role: me.role, admin: me.admin }, unlock);
-  if (a === 'activate') return Object.assign({ ok: true, name: me.name, role: me.role, admin: me.admin, first: !!me.first }, unlock);
+  if (a === 'activate') {
+    const bad = appRefused_(me, p.app);
+    if (bad) return { ok: false, error: bad, code: 'WRONGAPP' };
+    return Object.assign({ ok: true, name: me.name, role: me.role, admin: me.admin, first: !!me.first }, unlock);
+  }
   if (a === 'all') return { ok: true, projects: store.all() };
 
   /* ---- user keys: office (PIN) only ---- */
