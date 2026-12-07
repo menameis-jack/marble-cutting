@@ -12,6 +12,7 @@
 const PIN = '1234';                 // ← first office PIN (after a change in the office app, the new PIN is kept in Script properties)
 const ENGINE_SECRET = 'CHANGE_ME';  // ← unlock code for the PDF engine (keep private)
 const DEV_PIN = 'CHANGE_ME_DEV';     // ← developer PIN (Thady Juinio only): approves office computers and changes the logo
+const OFFICE_MACHINES = 1;          // ← how many computers/phones may use the office PIN at the same time
 const OFFLINE_DAYS = 7;             // pages keep working offline this many days after a key check
 
 /* ===================== web entry points ===================== */
@@ -120,10 +121,13 @@ function handle_(p, store) {
   if (a === 'ping') return Object.assign({ ok: true, time: now_(), name: me.name, role: me.role, admin: me.admin }, unlock);
   if (a === 'activate') {
     if (me.admin) {                                   /* the office PIN works only on computers approved with the developer PIN */
-      const devs = officeDevs_(store), d = String(p.dev || '');
-      if (d && devs.indexOf(d) < 0) {
-        if (!devOk_(p)) return { ok: false, code: 'NEWDEV', error: 'This computer or phone is not approved for the office PIN yet. The developer PIN (Thady Juinio) is needed once.' };
-        devs.push(d); store.setProp('OFFICE_DEVS', JSON.stringify(devs.slice(-50))); store.log([now_(), '', 'Office device approved', 'developer', d.slice(0, 8), '', '', '']);
+      const all = officeDevs_(store), devs = all.slice(-OFFICE_MACHINES), d = String(p.dev || '');
+      if (devs.indexOf(d) < 0) {
+        if (!devOk_(p)) return { ok: false, code: 'NEWDEV', error: all.indexOf(d) >= 0
+          ? 'The office PIN has been moved to another computer. The developer PIN (Thady Juinio) is needed to use it here.'
+          : 'The office PIN works on one approved computer only. The developer PIN (Thady Juinio) is needed to use it here.' };
+        const next = devs.filter(x => x !== d).concat([d]).slice(-OFFICE_MACHINES);
+        store.setProp('OFFICE_DEVS', JSON.stringify(next)); store.log([now_(), '', 'Office PIN moved to a new device', 'developer', d.slice(0, 8), '', '', '']);
       }
     }
     const bad = appRefused_(me, p.app);
