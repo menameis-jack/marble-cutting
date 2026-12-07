@@ -9,7 +9,7 @@
  * After changing this code: Deploy ▸ Manage deployments ▸ ✏ ▸ Version: New version ▸ Deploy
  * (the Web app URL stays the same).
  */
-const PIN = '1234';                 // ← office / admin PIN
+const PIN = '1234';                 // ← first office PIN (after a change in the office app, the new PIN is kept in Script properties)
 const ENGINE_SECRET = 'CHANGE_ME';  // ← unlock code for the PDF engine (keep private)
 const OFFLINE_DAYS = 7;             // pages keep working offline this many days after a key check
 
@@ -52,6 +52,8 @@ function sheetStore_() {
       const i = urows().findIndex(r => String(r[2]) === u.key);
       if (i >= 0) us.getRange(i + 2, 1, 1, 8).setValues([line]); else us.appendRow(line);
     },
+    pin() { return PropertiesService.getScriptProperties().getProperty('OFFICE_PIN') || ''; },
+    setPin(v) { PropertiesService.getScriptProperties().setProperty('OFFICE_PIN', String(v)); },
     delUser(key) { const i = urows().findIndex(r => String(r[2]) === key); if (i >= 0) us.deleteRow(i + 2); }
   };
 }
@@ -71,8 +73,9 @@ function newKey_(store) {
   throw new Error('Could not make a new key');
 }
 /* who is calling: the office PIN (admin) or a personal key bound to one device */
+function officePin_(store) { return String((store.pin && store.pin()) || PIN); }
 function who_(p, store) {
-  if (p.pin !== undefined && p.pin !== '' && String(p.pin) === String(PIN)) return { ok: true, admin: true, name: 'office', role: 'Office' };
+  if (p.pin !== undefined && p.pin !== '' && String(p.pin) === officePin_(store)) return { ok: true, admin: true, name: 'office', role: 'Office' };
   if (p.pin !== undefined && p.pin !== '' && !p.key) return { ok: false, error: 'Wrong PIN' };
   const k = nkey_(p.key), dev = String(p.dev || '');
   if (!k) return { ok: false, error: 'Enter your key', code: 'NOKEY' };
@@ -102,6 +105,13 @@ function handle_(p, store) {
   if (/^user/.test(a)) {
     if (!me.admin) return { ok: false, error: 'Only the office can manage keys' };
     if (a === 'users') return { ok: true, users: store.users() };
+    if (a === 'userPin') {
+      const np = String(p.newPin || '').trim();
+      if (!/^\d{4,8}$/.test(np)) return { ok: false, error: 'The new PIN must be 4 to 8 numbers' };
+      if (String(p.oldPin || '') !== officePin_(store)) return { ok: false, error: 'The current PIN is not correct' };
+      store.setPin(np); store.log([now_(), '', 'Office PIN changed', 'office', '', '', '', '']);
+      return { ok: true };
+    }
     if (a === 'userAdd') {
       const name = String(p.name || '').trim(); if (!name) return { ok: false, error: 'Type the person\'s name' };
       const u = { name: name, role: String(p.role || 'TXT maker'), key: newKey_(store), active: true, device: '', activated: '', seen: '', notes: String(p.notes || '') };
