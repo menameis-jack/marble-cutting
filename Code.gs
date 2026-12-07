@@ -11,7 +11,7 @@
  */
 const PIN = '1234';                 // ← first office PIN (after a change in the office app, the new PIN is kept in Script properties)
 const ENGINE_SECRET = 'CHANGE_ME';  // ← unlock code for the PDF engine (keep private)
-const DEV_PIN = 'CHANGE_ME_DEV';     // ← developer PIN (Thady Juinio only): approves office computers and changes the logo
+const DEV_PIN = 'CHANGE_ME_DEV';     // ← first developer PIN (Thady Juinio only); after a change in the office app the new one is kept in Script properties
 const OFFICE_MACHINES = 2;          // ← how many computers/phones may use the office PIN at the same time
 const OFFLINE_DAYS = 7;             // pages keep working offline this many days after a key check
 
@@ -78,7 +78,8 @@ function newKey_(store) {
 }
 /* who is calling: the office PIN (admin) or a personal key bound to one device */
 /* ---- developer PIN, approved office devices, company logo ---- */
-function devOk_(p) { return DEV_PIN && DEV_PIN !== 'CHANGE_ME_DEV' && String(p.devPin || '') === String(DEV_PIN); }
+function devPin_(store) { return String((store && store.prop && store.prop('DEV_PIN')) || DEV_PIN); }
+function devOk_(p, store) { const d = devPin_(store); return d && d !== 'CHANGE_ME_DEV' && String(p.devPin || '') === d; }
 function officeDevs_(store) { try { return JSON.parse(store.prop('OFFICE_DEVS') || '[]'); } catch (e) { return []; } }
 function getLogo_(store) { const n = +store.prop('LOGO_N') || 0; let s = ''; for (let i = 0; i < n; i++) s += store.prop('LOGO_' + i); return s; }
 function setLogo_(store, data) { const old = +store.prop('LOGO_N') || 0; for (let i = 0; i < old; i++) store.setProp('LOGO_' + i, '');
@@ -123,7 +124,7 @@ function handle_(p, store) {
     if (me.admin) {                                   /* the office PIN works only on computers approved with the developer PIN */
       const all = officeDevs_(store), devs = all.slice(-OFFICE_MACHINES), d = String(p.dev || '');
       if (devs.indexOf(d) < 0) {
-        if (!devOk_(p)) return { ok: false, code: 'NEWDEV', error: all.indexOf(d) >= 0
+        if (!devOk_(p, store)) return { ok: false, code: 'NEWDEV', error: all.indexOf(d) >= 0
           ? 'The office PIN has been moved to another computer. The developer PIN (Thady Juinio) is needed to use it here.'
           : 'The office PIN works only on its approved computers (' + OFFICE_MACHINES + '). The developer PIN (Thady Juinio) is needed to use it here.' };
         const next = devs.filter(x => x !== d).concat([d]).slice(-OFFICE_MACHINES);
@@ -135,9 +136,18 @@ function handle_(p, store) {
     return Object.assign({ ok: true, name: me.name, role: me.role, admin: me.admin, first: !!me.first, logoV: store.prop('LOGO_V') }, unlock);
   }
   if (a === 'logo') return { ok: true, logo: getLogo_(store), logoV: store.prop('LOGO_V') };
+  if (a === 'devPinSet') {
+    if (!me.admin) return { ok: false, error: 'Only the office can do this' };
+    if (!devOk_(p, store)) return { ok: false, code: 'BADDEV', error: 'The current developer PIN is not correct' };
+    const np = String(p.newDevPin || '').trim();
+    if (!/^\d{4,8}$/.test(np)) return { ok: false, error: 'The new developer PIN must be 4 to 8 numbers' };
+    if (np === officePin_(store)) return { ok: false, error: 'The developer PIN must be different from the office PIN' };
+    store.setProp('DEV_PIN', np); store.log([now_(), '', 'Developer PIN changed', 'developer', '', '', '', '']);
+    return { ok: true };
+  }
   if (a === 'devCheck' || a === 'logoSet') {
     if (!me.admin) return { ok: false, error: 'Only the office can do this' };
-    if (!devOk_(p)) return { ok: false, code: 'BADDEV', error: 'Wrong developer PIN' };
+    if (!devOk_(p, store)) return { ok: false, code: 'BADDEV', error: 'Wrong developer PIN' };
     if (a === 'devCheck') return { ok: true };
     const data = String(p.logo || '');
     if (data && !/^data:image\/(png|jpeg|webp);base64,/.test(data)) return { ok: false, error: 'Not a picture' };
