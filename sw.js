@@ -1,5 +1,5 @@
 /* RMF apps — offline helper. Designed & Developed by Thady Juinio (c) 2026 */
-const C="rmf-4dd11990";
+const C="rmf-ea3d2905";
 const FILES=["./","index.html","maker.html","report.html","list.html","list.webmanifest","office.webmanifest","maker.webmanifest","cutter.webmanifest","icon-192.png","icon-512.png","icon-180.png","icon-maskable-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
