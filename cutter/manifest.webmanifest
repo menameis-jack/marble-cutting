@@ -1,8 +1,8 @@
 {
- "id": "report.html",
+ "id": "rmf-cutter",
  "name": "Cutting Report",
  "short_name": "RMF Cutting",
- "start_url": "report.html",
+ "start_url": "./",
  "scope": "./",
  "display": "standalone",
  "orientation": "any",

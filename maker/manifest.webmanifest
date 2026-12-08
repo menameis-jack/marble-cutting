@@ -1,8 +1,8 @@
 {
- "id": "maker.html",
+ "id": "rmf-maker",
  "name": "Marble TXT Maker",
  "short_name": "RMF TXT Maker",
- "start_url": "maker.html",
+ "start_url": "./",
  "scope": "./",
  "display": "standalone",
  "orientation": "any",

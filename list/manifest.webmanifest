@@ -1,8 +1,8 @@
 {
- "id": "index.html",
- "name": "Marble Cutting List Prep",
- "short_name": "RMF Office",
- "start_url": "index.html",
+ "id": "rmf-list",
+ "name": "Marble Cutting List",
+ "short_name": "RMF Cutting List",
+ "start_url": "./",
  "scope": "./",
  "display": "standalone",
  "orientation": "any",
