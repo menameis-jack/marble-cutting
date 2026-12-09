@@ -58,7 +58,17 @@ function sheetStore_() {
     prop(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; },
     setProp(k, v) { const P = PropertiesService.getScriptProperties(); if (v === '' || v == null) P.deleteProperty(k); else P.setProperty(k, String(v)); },
     setPin(v) { PropertiesService.getScriptProperties().setProperty('OFFICE_PIN', String(v)); },
-    delUser(key) { const i = urows().findIndex(r => String(r[2]) === key); if (i >= 0) us.deleteRow(i + 2); }
+    delUser(key) { const i = urows().findIndex(r => String(r[2]) === key); if (i >= 0) us.deleteRow(i + 2); },
+    /* saved lists: one row per project code + format; the list text is split over 4 cells (a cell holds 50 000 characters) */
+    lists() { const ls = ss.getSheetByName('Saved lists'); if (!ls || ls.getLastRow() < 2) return [];
+      return ls.getRange(2, 1, ls.getLastRow() - 1, 10).getValues().map(r => ({ code: String(r[0]), fmt: String(r[1]), name: String(r[2]), pieces: +r[3] || 0, saved: String(r[4]), by: String(r[5]), data: [r[6], r[7], r[8], r[9]].map(String).join('') })); },
+    putList(l) { const ls = ss.getSheetByName('Saved lists') || ss.insertSheet('Saved lists');
+      if (ls.getLastRow() === 0) ls.appendRow(['Project code', 'Format', 'Name', 'Pieces', 'Saved', 'By', 'Data 1 (do not edit)', 'Data 2', 'Data 3', 'Data 4']);
+      const d = l.data, line = [l.code, l.fmt, l.name, l.pieces, l.saved, l.by, d.slice(0, 48000), d.slice(48000, 96000), d.slice(96000, 144000), d.slice(144000, 192000)];
+      const n = ls.getLastRow() - 1, rows = n > 0 ? ls.getRange(2, 1, n, 2).getValues() : [], i = rows.findIndex(r => String(r[0]) === l.code && String(r[1]) === l.fmt);
+      ls.getRange(i >= 0 ? i + 2 : ls.getLastRow() + 1, 1, 1, 10).setNumberFormat('@').setValues([line]); },
+    delList(code, fmt) { const ls = ss.getSheetByName('Saved lists'); if (!ls || ls.getLastRow() < 2) return;
+      const rows = ls.getRange(2, 1, ls.getLastRow() - 1, 2).getValues(), i = rows.findIndex(r => String(r[0]) === code && String(r[1]) === fmt); if (i >= 0) ls.deleteRow(i + 2); }
   };
 }
 
@@ -158,6 +168,23 @@ function handle_(p, store) {
     return { ok: true, logoV: store.prop('LOGO_V') };
   }
   if (a === 'all') return { ok: true, projects: store.all() };
+
+  /* ---- saved lists: a list still being made, kept online so it survives app updates and other phones ---- */
+  if (/^list/.test(a)) {
+    const lc = String(p.code || '').toUpperCase().replace(/\s+/g, ''), lf = String(p.fmt || 'txt');
+    if (a === 'listIndex') return { ok: true, lists: store.lists().map(l => ({ code: l.code, fmt: l.fmt, name: l.name, pieces: l.pieces, saved: l.saved, by: l.by })) };
+    if (!/\d/.test(lc)) return { ok: false, error: 'Type the project code first' };
+    if (a === 'listSave') {
+      const data = String(p.data || ''); if (!data) return { ok: false, error: 'Empty list' };
+      if (data.length > 190000) return { ok: false, error: 'The list is too big to keep online' };
+      store.putList({ code: lc, fmt: lf, name: String(p.name || '').slice(0, 120), pieces: parseInt(p.pieces, 10) || 0, saved: now_(), by: by, data: data });
+      return { ok: true, saved: now_() };
+    }
+    const l = store.lists().find(x => x.code === lc && x.fmt === lf);
+    if (a === 'listGet') return l ? { ok: true, list: l } : { ok: false, error: 'No saved list for ' + lc };
+    if (a === 'listDel') { if (l && !me.admin && l.by !== me.name) return { ok: false, error: 'Only the office or ' + l.by + ' can remove it' }; store.delList(lc, lf); return { ok: true }; }
+    return { ok: false, error: 'Unknown action' };
+  }
 
   /* ---- user keys: office (PIN) only ---- */
   if (/^user/.test(a)) {
