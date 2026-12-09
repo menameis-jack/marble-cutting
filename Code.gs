@@ -223,8 +223,9 @@ function handle_(p, store) {
       const x = inc.pieces[k];
       pieces[nrm_(k)] = { name: String(x.name || k), qty: Math.max(1, parseInt(x.qty, 10) || 1), done: [], size: x.size || '', mat: x.mat || '', view: x.view || '' };
     });
-    if (old) Object.keys(old.pieces).forEach(k => { const o = old.pieces[k]; if (pieces[k]) pieces[k].done = o.done.slice(0, pieces[k].qty); else if (o.done.length) lost.push(o.name); });
+    if (old) Object.keys(old.pieces).forEach(k => { const o = old.pieces[k]; if (pieces[k]) { pieces[k].done = o.done.slice(0, pieces[k].qty); pieces[k].dl = (o.dl || []).slice(0, pieces[k].qty); } else if (o.done.length) lost.push(o.name); });
     const pj = { code: String(inc.code).toUpperCase(), name: inc.name || '', location: inc.location || '', client: inc.client || '', registered: old ? old.registered : now_(), updated: now_(), sentBy: by, pieces: pieces };
+    if (old && old.completed) pj.completed = old.completed;
     store.put(key, pj);
     store.log([now_(), pj.code, old ? 'Updated list' : 'Registered list', by, Object.keys(pieces).length + ' marks', '', '', stats_(pj).b]);
     return { ok: true, project: pj, lost: lost, isNew: !old };
@@ -250,6 +251,27 @@ function handle_(p, store) {
     const st = stats_(pj);
     store.log([now_(), pj.code, mode === 'bal' ? 'Balance report' : 'Completed report', by, keys.join(', ') || (mode === 'bal' ? 'NONE' : ''), cut.join(', '), back.join(', '), st.b]);
     return { ok: true, project: pj, cut: cut, back: back, ignored: ignored, stats: st };
+  }
+
+  /* ---- delivery: tick the pieces that went to site; mark the whole project completed ---- */
+  if (a === 'deliver') {
+    if (me.role && roleApp_(me.role) === 'cutter') return { ok: false, error: 'Delivery is ticked in the TXT Maker or the office app' };
+    const k = nrm_(p.piece || p.key), x = pj.pieces[k];
+    if (!x) return { ok: false, error: 'Piece not found' };
+    const n = Math.max(0, Math.min(x.qty, parseInt(p.n, 10) || 0)); x.dl = x.dl || [];
+    while (x.dl.length < n) x.dl.push({ at: now_(), by: by }); while (x.dl.length > n) x.dl.pop();
+    if (n < x.qty && pj.completed) delete pj.completed;
+    pj.updated = now_(); store.put(key, pj);
+    store.log([now_(), pj.code, 'Delivered', by, x.name + ' ' + n + '/' + x.qty, '', '', stats_(pj).b]);
+    return { ok: true, project: pj };
+  }
+  if (a === 'complete') {
+    if (me.role && roleApp_(me.role) === 'cutter') return { ok: false, error: 'Completed is set in the TXT Maker or the office app' };
+    if (p.undo) delete pj.completed;
+    else { Object.keys(pj.pieces).forEach(k => { const x = pj.pieces[k]; x.dl = x.dl || []; while (x.dl.length < x.qty) x.dl.push({ at: now_(), by: by }); }); pj.completed = { at: now_(), by: by }; }
+    pj.updated = now_(); store.put(key, pj);
+    store.log([now_(), pj.code, p.undo ? 'Completed — undone' : 'Fully completed', by, '', '', '', stats_(pj).b]);
+    return { ok: true, project: pj };
   }
 
   if (a === 'set') {
